@@ -1,0 +1,9 @@
+# Rust 构建产物
+/target
+
+# 大模型文件（超 GitHub 限制；用 tools/export_fp32_onnx.py 从 checkpoint 复现）
+model/*.onnx
+
+# Python 缓存
+__pycache__/
+*.pyc

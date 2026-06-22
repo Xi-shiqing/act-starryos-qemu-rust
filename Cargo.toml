@@ -1,0 +1,17 @@
+[package]
+name = "act_rust"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "act_rust"
+path = "src/main.rs"
+
+[dependencies]
+tract-onnx = "0.21"
+# Pure-Rust baseline/progressive JPEG decoder — cross-compiles cleanly to
+# riscv64gc-unknown-linux-musl as a fully static binary (no C deps).
+jpeg-decoder = "0.3"
+
+[profile.release]
+opt-level = 3
