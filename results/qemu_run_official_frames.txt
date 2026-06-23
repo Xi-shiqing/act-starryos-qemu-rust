@@ -1,0 +1,16 @@
+starry:~/proj57-act# [6necho ==FRAME227_RIGHT==
+==FRAME227_RIGHT==
+loading model: models/act_clean_fp16w.onnx
+model loaded OK
+image: data/frame_000227.jpg (320x240)
+image: data/frame_000227.jpg
+first_step: left_vel=0.005431 right_vel=0.000229 gripper_target=-8.262217e-11 diff=0.005202 decision=right
+starry:~/proj57-act# [6necho ==FRAME000_LEFT==
+==FRAME000_LEFT==
+loading model: models/act_clean_fp16w.onnx
+model loaded OK
+image: data/frame_000000.jpg (320x240)
+image: data/frame_000000.jpg
+first_step: left_vel=-0.001441 right_vel=0.006956 gripper_target=-5.267501e-11 diff=-0.008396 decision=left
+starry:~/proj57-act# [6necho ==ALL_DONE==
+==ALL_DONE==
