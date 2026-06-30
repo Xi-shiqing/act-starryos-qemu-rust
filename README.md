@@ -73,60 +73,94 @@ diff 平均绝对差：    0.00045（最大 0.00279）
 
 ## 构建与运行
 
-### 演示复现命令
+### 复现命令
 
-录制视频时可直接按下面顺序操作。先展示原模型/ONNX Runtime 参考结果，再展示 Rust/tract 版本部署到 QEMU + StarryOS 后的实测结果。本仓库这段用于证明 QEMU/StarryOS 跑通链路；完整 666 帧 QEMU 评测见 `/root/OScompetition/task2_rknn/README.md` 的 “QEMU + StarryOS 666 帧”。
+本节给出两个可复现实验：
+
+1. **官方原模型**：用 Python + ONNX Runtime 跑完整 666 帧，并展示 CSV 结果。
+2. **QEMU + StarryOS**：启动 QEMU，在 StarryOS shell 里面跑 `act_static`，展示 StarryOS/QEMU 的输出。
+
+### 1. 官方原模型 666 帧结果
+
+在宿主机终端执行：
 
 ```bash
-cd /root/OScompetition/act-rust
-
-# 1) 展示原模型导出后的 ONNX Runtime 参考结果
-python3 tools/host_ort_reference.py /tmp/realframes/frame_000227.jpg model/act_clean_fp32.onnx
-python3 tools/host_ort_reference.py /tmp/realframes/frame_000000.jpg model/act_clean_fp32.onnx
-
-# 2) 展示 Rust/tract 与原始 PyTorch 模型的一致性评测
-sed -n '1,25p' results/accuracy_eval.md
-
-# 3) 构建 host 版本，证明 Rust 推理程序可编译
-cargo build --release
-
-# 4) 交叉编译到 StarryOS/QEMU 使用的 riscv64-musl 全静态二进制
-cargo build --release --target riscv64gc-unknown-linux-musl
-file target/riscv64gc-unknown-linux-musl/release/act_rust
-
-# 5) 写入 StarryOS rootfs，并在 QEMU/StarryOS 中跑官方两帧
-./scripts/deploy_to_rootfs.sh
-./scripts/run_qemu.sh frame_000227.jpg frame_000000.jpg
+cd /root/OScompetition/task2_rknn
+python3 tools/run_666_原模型_fp32.py
+wc -l results/666帧_原模型_fp32.csv
+tail -n 8 results/666帧_原模型_fp32.csv
+ls -lh results/666帧_原模型_fp32.csv results/gif/666帧_原模型_fp32_*.gif
 ```
 
-QEMU 输出中应看到：
+应该看到：
 
 ```text
-frame_000227 ... diff=+0.005202 decision=right
-frame_000000 ... diff=-0.008396 decision=left
+667 results/666帧_原模型_fp32.csv
 ```
 
-已有实测日志也可直接展示：
+`667` 表示 1 行表头 + 666 帧推理结果。需要核对的输出包括：
+
+- `python3 tools/run_666_原模型_fp32.py` 成功结束并打印 666 帧统计；
+- `wc -l` 是 `667`；
+- `tail` 能看到最后几帧 CSV 输出；
+- `results/666帧_原模型_fp32.csv` 和 `results/gif/666帧_原模型_fp32_*.gif` 已生成。
+
+### 2. QEMU + StarryOS 666 帧输出
+
+先把完整 666 帧、manifest 和 ONNX 模型写进 QEMU 使用的 `disk.img`：
 
 ```bash
-cd /root/OScompetition/act-rust
-cat results/qemu_run_official_frames.txt
-sed -n '1,25p' results/accuracy_eval.md
+cd /root/OScompetition/task2_rknn
+bash scripts/prepare_qemu_666_disk.sh
 ```
+
+然后启动 QEMU。若已有 QEMU 正在使用 `disk.img`，需先在对应 QEMU 窗口按 `Ctrl+A`，再按 `X` 退出。
 
 ```bash
-# host (x86) 验证
-cargo build --release
-./target/release/act_rust --image <frame.jpg> --state 0 0
-
-# 交叉编译到 StarryOS (riscv64-musl 全静态)
-cargo build --release --target riscv64gc-unknown-linux-musl
-file target/riscv64gc-unknown-linux-musl/release/act_rust   # -> statically linked
-
-# 部署到 rootfs 并在 QEMU 运行
-./scripts/deploy_to_rootfs.sh
-./scripts/run_qemu.sh frame_000227.jpg frame_000000.jpg
+cd /root/OScompetition/repos/StarryOS/make
+qemu-system-riscv64 \
+  -m 1G -smp 1 -machine virt -bios default \
+  -kernel ../StarryOS_riscv64-qemu-virt.bin \
+  -device virtio-blk-pci,drive=disk0 \
+  -drive id=disk0,if=none,format=raw,file=disk.img \
+  -nographic -monitor none
 ```
+
+进入 `starry:~#` 后，在 StarryOS shell 内执行完整 666 帧评测。这里使用静态链接的 `bin/act_static`；动态链接的 `bin/act_ort_infer` 不作为该实验的运行入口。
+
+```sh
+cd /root/proj57-act
+bin/act_static \
+  --model models/balancedcalib_static_qdq_conv_matmul_keep_action_head_fp16.onnx \
+  --params config/act_params.json \
+  --eval-manifest data/eval_manifest.csv \
+  --dataset-root data/dataset \
+  --threads 1 \
+  --eval-turn-eps 0.005 \
+  --eval-progress 1
+```
+
+需要核对的输出包括：
+
+- 输出里出现 `eval_progress: 1/666`、`eval_progress: 2/666` 等进度；
+- 运行结束后出现 `dataset_eval:` 汇总。
+
+可选：先在 `starry:~#` 中执行单帧启动检查，确认静态二进制、模型和参数文件可正常加载：
+
+```sh
+cd /root/proj57-act
+bin/act_static \
+  --model models/balancedcalib_static_qdq_conv_matmul_keep_action_head_fp16.onnx \
+  --image data/dataset/videos/observation.images.fpv/chunk-000/frame_000000.jpg \
+  --params config/act_params.json \
+  --state 0 0 \
+  --threads 1 \
+  --warmup 0 \
+  --runs 1 \
+  --deadband 0.005
+```
+
+如果要退出 QEMU：按 `Ctrl+A`，再按 `X`。
 
 > 大模型文件请用 `tools/export_fp32_onnx.py` 从 HF `bobodai/proj57_model` 复现。
 
