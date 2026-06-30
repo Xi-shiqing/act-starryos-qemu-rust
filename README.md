@@ -73,6 +73,47 @@ diff 平均绝对差：    0.00045（最大 0.00279）
 
 ## 构建与运行
 
+### 演示复现命令
+
+录制视频时可直接按下面顺序操作。先展示原模型/ONNX Runtime 参考结果，再展示 Rust/tract 版本部署到 QEMU + StarryOS 后的实测结果。本仓库这段用于证明 QEMU/StarryOS 跑通链路；完整 666 帧 QEMU 评测见 `/root/OScompetition/task2_rknn/README.md` 的 “QEMU + StarryOS 666 帧”。
+
+```bash
+cd /root/OScompetition/act-rust
+
+# 1) 展示原模型导出后的 ONNX Runtime 参考结果
+python3 tools/host_ort_reference.py /tmp/realframes/frame_000227.jpg model/act_clean_fp32.onnx
+python3 tools/host_ort_reference.py /tmp/realframes/frame_000000.jpg model/act_clean_fp32.onnx
+
+# 2) 展示 Rust/tract 与原始 PyTorch 模型的一致性评测
+sed -n '1,25p' results/accuracy_eval.md
+
+# 3) 构建 host 版本，证明 Rust 推理程序可编译
+cargo build --release
+
+# 4) 交叉编译到 StarryOS/QEMU 使用的 riscv64-musl 全静态二进制
+cargo build --release --target riscv64gc-unknown-linux-musl
+file target/riscv64gc-unknown-linux-musl/release/act_rust
+
+# 5) 写入 StarryOS rootfs，并在 QEMU/StarryOS 中跑官方两帧
+./scripts/deploy_to_rootfs.sh
+./scripts/run_qemu.sh frame_000227.jpg frame_000000.jpg
+```
+
+QEMU 输出中应看到：
+
+```text
+frame_000227 ... diff=+0.005202 decision=right
+frame_000000 ... diff=-0.008396 decision=left
+```
+
+已有实测日志也可直接展示：
+
+```bash
+cd /root/OScompetition/act-rust
+cat results/qemu_run_official_frames.txt
+sed -n '1,25p' results/accuracy_eval.md
+```
+
 ```bash
 # host (x86) 验证
 cargo build --release
